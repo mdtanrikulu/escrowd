@@ -70,6 +70,8 @@ no code before RULES.md exists. no engine code before the design is agreed.
       invariants.rs    property tests
       csv_crate.rs     pins what csv 1.4.0 does with line numbers and quotes. a comment in the file says so
       fixtures/<rule-id>_<name>/
+    examples/
+      generate.rs      writes a big random input file, to measure time and memory
 
 Cargo.lock is committed, so csv stays on the version we tested.
 
