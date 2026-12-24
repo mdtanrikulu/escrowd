@@ -146,7 +146,7 @@ the types and the main functions:
 
 how it fits together:
 
-- csv is used as it is, with flexible(true), quoting(false) and trim(Trim::All). serde only reads the row as text. we check the header, the field count and every C and M rule ourselves
+- csv is used as it is, with flexible(true), quoting(false) and trim(Trim::Headers). serde only reads the row as text. we trim the fields ourselves, because csv copies every row to do it. we check the header, the field count and every C and M rule ourselves
 - the engine doesnt depend on input.rs. it decides what gets ignored, Account only does the math
 - set_balances is the only writer of the balances. it works out total first, then writes all three or none. thats why storing total is safe, and a comment says so
 - check order for a deposit or withdrawal: duplicate id, locked, then funds

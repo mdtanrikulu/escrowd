@@ -33,7 +33,7 @@ impl<R: Read> Rows<R> {
         let mut reader = ReaderBuilder::new()
             .flexible(true)
             .quoting(false)
-            .trim(Trim::All)
+            .trim(Trim::Headers)
             .from_reader(input);
         let header = match reader.headers() {
             Ok(header) => header.clone(),
@@ -66,7 +66,7 @@ impl<R: Read> Iterator for Rows<R> {
     }
 }
 
-/// A row as text. Blank and missing fields are both `None`.
+/// A row as text. Empty and missing fields are both `None`.
 #[derive(Deserialize)]
 struct RawRow<'a> {
     #[serde(borrow, rename = "type")]
@@ -96,17 +96,24 @@ fn parse_row(record: &StringRecord, header: &StringRecord) -> Result<Transaction
     let raw: RawRow = record
         .deserialize(Some(header))
         .map_err(|_| BadRow::Unreadable)?;
-    let kind = match raw.kind {
-        Some("deposit") => Kind::Deposit(parse_amount(raw.amount)?),
-        Some("withdrawal") => Kind::Withdrawal(parse_amount(raw.amount)?),
+    // We trim here, because csv would copy every row to do it.
+    let [kind, client, tx, amount] = [raw.kind, raw.client, raw.tx, raw.amount].map(trim);
+    let kind = match kind {
+        Some("deposit") => Kind::Deposit(parse_amount(amount)?),
+        Some("withdrawal") => Kind::Withdrawal(parse_amount(amount)?),
         Some("dispute") => Kind::Dispute,
         Some("resolve") => Kind::Resolve,
         Some("chargeback") => Kind::Chargeback,
         _ => return Err(BadRow::UnknownType),
     };
-    let client = raw.client.and_then(parse_id).ok_or(BadRow::BadClient)?;
-    let tx = raw.tx.and_then(parse_id).ok_or(BadRow::BadTx)?;
+    let client = client.and_then(parse_id).ok_or(BadRow::BadClient)?;
+    let tx = tx.and_then(parse_id).ok_or(BadRow::BadTx)?;
     Ok(Transaction { client, tx, kind })
+}
+
+/// Removes the spaces around a field. A field of only spaces is blank, so `None`.
+fn trim(field: Option<&str>) -> Option<&str> {
+    field.map(str::trim).filter(|text| !text.is_empty())
 }
 
 fn parse_amount(text: Option<&str>) -> Result<Money, BadRow> {
@@ -275,6 +282,19 @@ mod tests {
     fn c2_spaces_around_values_dont_matter() {
         let rows = read(" type ,client , tx,  amount\n  deposit , 7,1  ,  5.5 \ndispute, 7, 1, \n");
         assert_eq!(rows, [deposit(1, 7, 1, "5.5"), row(2, 7, 1, Kind::Dispute)]);
+    }
+
+    #[test]
+    fn c2_every_kind_of_space_is_trimmed() {
+        // A tab, a non-breaking space and a wide space.
+        for space in ['\t', '\u{a0}', '\u{3000}'] {
+            let pad = |line: &str| line.replace(',', &format!("{space},{space}"));
+            let [header, row] = ["type,client,tx,amount", "deposit,7,1,5"].map(pad);
+            let rows = read(format!("{space}{header}{space}\n{space}{row}{space}\n"));
+            assert_eq!(rows, [deposit(1, 7, 1, "5")]);
+            assert_bad_row(format!("deposit,7,3,{space}"), BadRow::MissingAmount);
+            assert_bad_row(space.to_string(), BadRow::UnknownType);
+        }
     }
 
     #[test]
