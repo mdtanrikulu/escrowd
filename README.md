@@ -16,7 +16,7 @@ cargo run --release -- transactions.csv > accounts.csv
 cargo test
 ```
 
-Built and tested with Rust 1.101 on Linux. Two tests only run there: the full disk and running out of memory.
+Built and tested with Rust 1.101 on Linux and Rust 1.95 on macOS. Two tests only run on Linux: the full disk and running out of memory.
 
 There's an example in the repo:
 
