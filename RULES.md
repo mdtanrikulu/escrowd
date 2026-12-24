@@ -19,7 +19,7 @@ Two words used below:
 - **C2** (spec): Spaces around a value don't matter, in the header or in a row. That means everything Unicode counts as whitespace, so also tabs, non-breaking spaces and wide spaces. The exceptions are `\n` and `\r`, because they end the row (C8).
 - **C3** (mine): Fields missing from the end of a row count as blank, so `dispute,1,1` is fine. Extra fields make it a bad row.
 - **C4** (mine): The types are `deposit`, `withdrawal`, `dispute`, `resolve` and `chargeback`, lowercase only. Anything else is a bad row.
-- **C5** (guard): `client` and `tx` must be plain digits that fit a u16 and a u32. Otherwise it's a bad row. Leading zeros are fine, so client `007` is client 7.
+- **C5** (guard): `client` and `tx` must be plain digits that fit a u16 and a u32. Otherwise it's a bad row. Leading zeros are fine, so client `007` is client 7. Clients and tx ids can come in any order (spec).
 - **C6** (mine): A row with broken text encoding is a bad row, not a read error. That includes a broken amount on a dispute, even though M7 says we don't read it.
 - **C7** (mine): Blank lines are skipped silently and don't count as bad rows. Only a truly empty line is blank. A line of only spaces is a bad row, or a bad header if it comes first.
 - **C8** (mine): A row ends at `\n`, `\r\n` or a lone `\r`, same as in the `csv` crate. So Windows and old Mac line endings are fine, but a stray `\r` in the middle of a row splits it, and both halves are read as rows. A byte-order mark at the start of the file is fine too. But if it arrives split over two reads, it's a bad header. That can happen with a pipe, not with a normal file.
