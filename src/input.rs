@@ -93,6 +93,8 @@ fn parse_row(record: &StringRecord, header: &StringRecord) -> Result<Transaction
     if record.len() > header.len() {
         return Err(BadRow::ExtraFields);
     }
+    // This can't fail. The row is already valid text, every field is optional, and the header has
+    // each column once.
     let raw: RawRow = record
         .deserialize(Some(header))
         .map_err(|_| BadRow::Unreadable)?;
