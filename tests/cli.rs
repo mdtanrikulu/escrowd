@@ -233,6 +233,22 @@ fn e6_a_fatal_error_with_stderr_closed_still_exits_1() {
     assert_run(escrowd().stderr(closed_pipe()), 1, "", "");
 }
 
+// Stdout that isn't open for writing
+
+#[test]
+fn e8_stdout_not_open_for_writing_still_exits_0() {
+    let input = file("e8.csv", format!("{INPUT_HEADER}oops\ndeposit,7,1,5\n"));
+    let stderr = "row 1: unknown type\nbad rows skipped: 1\n";
+    let read_only = fs::File::open("/dev/null").unwrap();
+    assert_run(escrowd().arg(&input).stdout(read_only), 0, "", stderr);
+
+    // `>&-` closes stdout before the program starts.
+    let script = r#""$0" "$1" >&-"#;
+    let mut shell = Command::new("sh");
+    shell.args(["-c", script, env!("CARGO_BIN_EXE_escrowd")]);
+    assert_run(shell.arg(&input), 0, "", stderr);
+}
+
 // Out of memory
 
 /// Only on Linux, because `ulimit -v` doesn't work the same everywhere.

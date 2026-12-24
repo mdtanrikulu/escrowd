@@ -22,7 +22,7 @@ Two words used below:
 - **C5** (guard): `client` and `tx` must be plain digits that fit a u16 and a u32. Otherwise it's a bad row. Leading zeros are fine, so client `007` is client 7.
 - **C6** (mine): A row with broken text encoding is a bad row, not a read error. That includes a broken amount on a dispute, even though M7 says we don't read it.
 - **C7** (mine): Blank lines are skipped silently and don't count as bad rows. Only a truly empty line is blank. A line of only spaces is a bad row, or a bad header if it comes first.
-- **C8** (mine): A row ends at `\n`, `\r\n` or a lone `\r`, same as in the `csv` crate. So Windows and old Mac line endings are fine, but a stray `\r` in the middle of a row splits it, and both halves are read as rows. A byte-order mark at the start of the file is fine too.
+- **C8** (mine): A row ends at `\n`, `\r\n` or a lone `\r`, same as in the `csv` crate. So Windows and old Mac line endings are fine, but a stray `\r` in the middle of a row splits it, and both halves are read as rows. A byte-order mark at the start of the file is fine too. But if it arrives split over two reads, it's a bad header. That can happen with a pipe, not with a normal file.
 - **C9** (mine): Quotes aren't special. A quote is just a character, so `"deposit"` in quotes is a bad row, and an unclosed quote can't swallow the rows after it.
 - **C10** (mine): A row with several problems gets one reason, the first in this order: unreadable, too many fields, type, amount, client, tx, duplicate id, overflow.
 - **C11** (mine): A file cut off in the middle of a row can't be told from a complete one. The last line doesn't need a newline, so what's left of it is read like any other row. If `500.00` was cut to `50`, we deposit 50.
@@ -86,4 +86,5 @@ Two words used below:
 - **E4** (mine): Each bad row gets one line on stderr with its row number and the reason. We use the number `csv` gives us: data rows count from 1, blank lines aren't counted. If there was at least one, a summary count comes last. Ignored rows get no line, so a clean run prints nothing on stderr.
 - **E5** (mine): If stdout is closed early, like when piping into `head`, we stop with no message and exit 0. This is not an E1 error.
 - **E6** (mine): If stderr can't be written, we carry on. The result matters more than the messages.
-- **E7** (mine): Running out of memory kills the run, with nothing on stdout. We set no limit on the number of deposits or the length of a line, so a big enough file can do this. The message and the exit code come from Rust or the system, not from us.
+- **E7** (mine): Running out of memory kills the run, with nothing on stdout. We set no limit on the number of deposits or the length of a line, so a big enough file can do this. A line with millions of commas costs far more memory than its size, because `csv` stores a position for every field. The message and the exit code come from Rust or the system, not from us.
+- **E8** (mine): If stdout isn't open for writing, the accounts are lost and the run still exits 0. Rust hides that error, so we never see it and can't treat it as E1. The summary still prints.

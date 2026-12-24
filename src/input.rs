@@ -275,6 +275,15 @@ mod tests {
     }
 
     #[test]
+    fn c8_a_byte_order_mark_split_over_two_reads_is_a_bad_header() {
+        let input = format!("\u{feff}{HEADER}deposit,7,1,5\n");
+        let (first, rest) = input.as_bytes().split_at(1);
+        // The first read only gives the first byte, like a slow pipe can.
+        let result = Rows::new(first.chain(rest));
+        assert!(matches!(result, Err(FatalError::Header)));
+    }
+
+    #[test]
     fn c9_a_quoted_header_is_fatal() {
         assert_bad_header("\"type\",\"client\",\"tx\",\"amount\"\ndeposit,7,1,5\n");
     }
