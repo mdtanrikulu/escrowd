@@ -5,7 +5,7 @@ use std::fmt;
 use crate::error::BadRow;
 
 /// An amount of money, stored as a whole number of ten-thousandths.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Money(i64);
 
 impl Money {
