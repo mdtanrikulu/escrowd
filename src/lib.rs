@@ -5,5 +5,6 @@
 pub mod account;
 pub mod engine;
 pub mod error;
+pub mod input;
 pub mod money;
 pub mod transaction;

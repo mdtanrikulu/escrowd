@@ -19,11 +19,12 @@ Two words used below:
 - **C2** (spec): Spaces around a value don't matter.
 - **C3** (mine): Fields missing from the end of a row count as blank, so `dispute,1,1` is fine. Extra fields make it a bad row.
 - **C4** (mine): The types are `deposit`, `withdrawal`, `dispute`, `resolve` and `chargeback`, lowercase only. Anything else is a bad row.
-- **C5** (guard): `client` and `tx` must be plain digits that fit a u16 and a u32. Otherwise it's a bad row.
-- **C6** (mine): A row with broken text encoding is a bad row, not a read error.
+- **C5** (guard): `client` and `tx` must be plain digits that fit a u16 and a u32. Otherwise it's a bad row. Leading zeros are fine, so client `007` is client 7.
+- **C6** (mine): A row with broken text encoding is a bad row, not a read error. That includes a broken amount on a dispute, even though M7 says we don't read it.
 - **C7** (mine): Blank lines are skipped silently and don't count as bad rows. Only a truly empty line is blank. A line of only spaces is a bad row, or a bad header if it comes first.
 - **C8** (mine): A byte-order mark at the start of the file and Windows line endings are fine.
 - **C9** (mine): Quotes aren't special. A quote is just a character, so `"deposit"` in quotes is a bad row, and an unclosed quote can't swallow the rows after it.
+- **C10** (mine): A row with several problems gets one reason, the first in this order: unreadable, too many fields, type, amount, client, tx, duplicate id, overflow.
 
 ## Money
 

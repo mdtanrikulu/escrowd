@@ -57,7 +57,7 @@ impl fmt::Display for Money {
 }
 
 /// True if every character is 0 to 9. Also true for an empty text.
-fn is_digits(text: &str) -> bool {
+pub(crate) fn is_digits(text: &str) -> bool {
     text.bytes().all(|byte| byte.is_ascii_digit())
 }
 

@@ -1,0 +1,7 @@
+type,client,tx,amount
+deposit,11,101,40.25
+withdrawal,11,102,10
+depÿosit,11,103,999
+deposit,12,104,3.5
+refund,12,105,1
+withdrawal,11,106,5.25

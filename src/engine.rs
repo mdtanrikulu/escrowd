@@ -595,6 +595,12 @@ mod tests {
     }
 
     #[test]
+    fn order_duplicate_id_comes_before_overflow() {
+        let mut engine = engine_with(&[deposit(4, 1, MAX)]);
+        assert_bad(&mut engine, deposit(4, 1, MAX), BadRow::DuplicateTx);
+    }
+
+    #[test]
     fn order_the_lock_comes_before_funds() {
         assert_ignored(
             &mut locked_engine(),
