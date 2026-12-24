@@ -1,0 +1,6 @@
+//! A payments engine: reads transactions from a CSV and works out the client accounts.
+
+#![forbid(unsafe_code)]
+
+pub mod error;
+pub mod money;

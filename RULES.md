@@ -30,7 +30,7 @@ Two words used below:
 - **M1** (mine): Money is a whole number of ten-thousandths. Never a float.
 - **M2** (spec): Amounts can have zero to four decimals: `7`, `7.0` and `7.2500` all work.
 - **M3** (guard): More than four decimals is a bad row, even `1.00000`. We never round.
-- **M4** (mine): An amount is digits, optionally followed by a point and more digits. `+1`, `.5`, `1.` and `1e3` are bad rows.
+- **M4** (mine): An amount is digits, optionally followed by a point and more digits. Leading zeros are fine, so `007.5` is 7.5. `+1`, `.5`, `1.` and `1e3` are bad rows.
 - **M5** (mine): Zero and negative amounts are bad rows.
 - **M6** (guard): A deposit or withdrawal with no amount is a bad row.
 - **M7** (guard): The amount on a dispute, resolve or chargeback isn't read, whatever it says. The row still applies.
