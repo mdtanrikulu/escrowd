@@ -2,3 +2,4 @@ SPEC.md
 /target
 /big.csv
 /accounts.csv
+.DS_Store
