@@ -82,9 +82,9 @@ quoting false: 4 of 4 rows, amount in row 2 is "\"6"
 
 RULES.md has all of them. Each rule is tagged as coming from the assignment, guarding against something it says won't happen, or my own call. These are the ones worth knowing:
 
-- **Header:** it must be there, with exactly the four columns, in any order. Anything else stops the run (C1).
+- **Header:** it must be there, with exactly the four columns, in any order. Any wrong header stops the run, except a completely empty file, which prints just the output header (C1, O3).
 - **Bad rows:** they're skipped and reported, and the run goes on. One broken row shouldn't cost everyone else their result (E3, E4).
-- **Amounts:** zero, negative, or more than four decimals is a bad row. We never round (M3, M5).
+- **Amounts:** zero, negative, or more than four decimals is a bad row. We never round (M3, M5). A deposit or withdrawal of nothing isn't a real transaction, and a bank would treat it as a mistake in the file: accepting it would open an account and remember a deposit of zero that could be disputed later, for nothing.
 - **Output:** amounts always have four decimals, and rows are sorted by client (O2, O4).
 - **Disputes are only for deposits.** Holding the money of a withdrawal makes no sense, because it already left (D3).
 - **Only the owner can dispute a deposit.** The same goes for resolving it or charging it back (D6).
@@ -107,7 +107,7 @@ Every rule has at least one test with its id in the name. Search for `D7`, ignor
 
 | Tests | What they check |
 |---|---|
-| 62 fixtures | An input and the accounts it must give. The real program runs on each |
+| 63 fixtures | An input and the accounts it must give. The real program runs on each |
 | 89 unit tests | Every rule about rows, money and accounts up close, and every reason a row is ignored or bad |
 | 19 command line tests | Exit code, stdout and stderr of the real program: missing file, full disk, closed output |
 | 15 property tests | Every invariant, on 1,000 random files or amounts each |
