@@ -233,6 +233,28 @@ fn e6_a_fatal_error_with_stderr_closed_still_exits_1() {
     assert_run(escrowd().stderr(closed_pipe()), 1, "", "");
 }
 
+// Out of memory
+
+/// Only on Linux, because `ulimit -v` doesn't work the same everywhere.
+#[cfg(target_os = "linux")]
+#[test]
+fn e7_out_of_memory_prints_nothing_on_stdout() {
+    // About 100 MB of memory for one good deposit and then a line that never ends.
+    let script = r#"
+        ulimit -c 0
+        ulimit -v 100000
+        { printf 'type,client,tx,amount\ndeposit,7,1,5\n'; cat /dev/zero; } | "$0" /dev/stdin
+    "#;
+    let output = Command::new("sh")
+        .args(["-c", script, env!("CARGO_BIN_EXE_escrowd")])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("memory allocation"), "stderr: {stderr}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    assert!(!output.status.success());
+}
+
 // Output
 
 #[test]

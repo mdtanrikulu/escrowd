@@ -16,7 +16,7 @@ Two words used below:
 ## Reading the file
 
 - **C1** (mine): The first line that isn't blank (see C7) must be a header with exactly `type`, `client`, `tx` and `amount`, in any order. Columns are read by name. Any other header is fatal.
-- **C2** (spec): Spaces around a value don't matter.
+- **C2** (spec): Spaces around a value don't matter, in the header or in a row. That means everything Unicode counts as whitespace, so also tabs, non-breaking spaces and wide spaces.
 - **C3** (mine): Fields missing from the end of a row count as blank, so `dispute,1,1` is fine. Extra fields make it a bad row.
 - **C4** (mine): The types are `deposit`, `withdrawal`, `dispute`, `resolve` and `chargeback`, lowercase only. Anything else is a bad row.
 - **C5** (guard): `client` and `tx` must be plain digits that fit a u16 and a u32. Otherwise it's a bad row. Leading zeros are fine, so client `007` is client 7.
@@ -25,6 +25,7 @@ Two words used below:
 - **C8** (mine): A byte-order mark at the start of the file and Windows line endings are fine.
 - **C9** (mine): Quotes aren't special. A quote is just a character, so `"deposit"` in quotes is a bad row, and an unclosed quote can't swallow the rows after it.
 - **C10** (mine): A row with several problems gets one reason, the first in this order: unreadable, too many fields, type, amount, client, tx, duplicate id, overflow.
+- **C11** (mine): A file cut off in the middle of a row can't be told from a complete one. The last line doesn't need a newline, so what's left of it is read like any other row. If `500.00` was cut to `50`, we deposit 50.
 
 ## Money
 
@@ -85,3 +86,4 @@ Two words used below:
 - **E4** (mine): Each bad row gets one line on stderr with its row number and the reason. We use the number `csv` gives us: data rows count from 1, blank lines aren't counted. If there was at least one, a summary count comes last. Ignored rows get no line, so a clean run prints nothing on stderr.
 - **E5** (mine): If stdout is closed early, like when piping into `head`, we stop with no message and exit 0. This is not an E1 error.
 - **E6** (mine): If stderr can't be written, we carry on. The result matters more than the messages.
+- **E7** (mine): Running out of memory kills the run, with nothing on stdout. We set no limit on the number of deposits or the length of a line, so a big enough file can do this. The message and the exit code come from Rust or the system, not from us.
