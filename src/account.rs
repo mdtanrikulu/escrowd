@@ -201,7 +201,8 @@ mod tests {
 
     #[test]
     fn m9_hold_checks_available_and_held() {
-        // Available would go below the lowest i64.
+        // Available would go below the lowest i64. With 0.0001 it would land exactly on it, and
+        // only held would be too large.
         let mut account = spent_and_disputed_to_the_limit();
         assert_overflow_changes_nothing(&mut account, Account::hold, "0.0002");
 

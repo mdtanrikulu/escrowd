@@ -1,4 +1,7 @@
 //! Exact money, without floats.
+//!
+//! Every amount comes from a row of the input. So when something is wrong with one, even in the
+//! math, the error is a [`BadRow`].
 
 use std::fmt;
 
@@ -14,11 +17,14 @@ impl Money {
 
     /// Reads the amount of a deposit or withdrawal. The result is always above zero.
     pub fn parse_amount(text: &str) -> Result<Money, BadRow> {
+        // `1.` is wrong but `1` is fine (M4). After the match both would have empty decimals, so
+        // `1.` is rejected here.
         let (whole, decimals) = match text.split_once('.') {
             Some((_, "")) => return Err(BadRow::BadAmount),
             Some(parts) => parts,
             None => (text, ""),
         };
+        // is_digits accepts empty text. That is right for the decimals, but not for `.5`.
         if whole.is_empty() || !is_digits(whole) || !is_digits(decimals) {
             return Err(BadRow::BadAmount);
         }

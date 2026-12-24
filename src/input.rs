@@ -13,7 +13,7 @@ use crate::transaction::{Kind, Transaction};
 /// One data row, valid or not.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Row {
-    /// Counted from 1, without the header and without blank lines.
+    /// Counted from 1, without blank lines. It's csv's own count, where the header is 0.
     pub number: u64,
     /// What the row says, or why it's a bad row.
     pub content: Result<Transaction, BadRow>,
@@ -33,6 +33,7 @@ impl<R: Read> Rows<R> {
         let mut reader = ReaderBuilder::new()
             .flexible(true)
             .quoting(false)
+            // Only the header. parse_row trims the rows, because csv would copy every one to do it.
             .trim(Trim::Headers)
             .from_reader(input);
         let header = match reader.headers() {
@@ -59,6 +60,7 @@ impl<R: Read> Iterator for Rows<R> {
         let content = match self.reader.read_record(&mut self.record) {
             Ok(true) => parse_row(&self.record, &self.header),
             Ok(false) => return None,
+            // The last item, because csv gives no more rows after a read error.
             Err(error) if error.is_io_error() => return Some(Err(FatalError::Read(error))),
             Err(_) => Err(BadRow::Unreadable),
         };
@@ -98,18 +100,19 @@ fn parse_row(record: &StringRecord, header: &StringRecord) -> Result<Transaction
     let raw: RawRow = record
         .deserialize(Some(header))
         .map_err(|_| BadRow::Unreadable)?;
-    // We trim here, because csv would copy every row to do it.
-    let [kind, client, tx, amount] = [raw.kind, raw.client, raw.tx, raw.amount].map(trim);
-    let kind = match kind {
-        Some("deposit") => Kind::Deposit(parse_amount(amount)?),
-        Some("withdrawal") => Kind::Withdrawal(parse_amount(amount)?),
+    let [kind_text, client_text, tx_text, amount_text] =
+        [raw.kind, raw.client, raw.tx, raw.amount].map(trim);
+    // The amount is read before the ids, because problems are reported in that order (C10).
+    let kind = match kind_text {
+        Some("deposit") => Kind::Deposit(required_amount(amount_text)?),
+        Some("withdrawal") => Kind::Withdrawal(required_amount(amount_text)?),
         Some("dispute") => Kind::Dispute,
         Some("resolve") => Kind::Resolve,
         Some("chargeback") => Kind::Chargeback,
         _ => return Err(BadRow::UnknownType),
     };
-    let client = client.and_then(parse_id).ok_or(BadRow::BadClient)?;
-    let tx = tx.and_then(parse_id).ok_or(BadRow::BadTx)?;
+    let client = client_text.and_then(parse_id).ok_or(BadRow::BadClient)?;
+    let tx = tx_text.and_then(parse_id).ok_or(BadRow::BadTx)?;
     Ok(Transaction { client, tx, kind })
 }
 
@@ -118,7 +121,7 @@ fn trim(field: Option<&str>) -> Option<&str> {
     field.map(str::trim).filter(|text| !text.is_empty())
 }
 
-fn parse_amount(text: Option<&str>) -> Result<Money, BadRow> {
+fn required_amount(text: Option<&str>) -> Result<Money, BadRow> {
     Money::parse_amount(text.ok_or(BadRow::MissingAmount)?)
 }
 
@@ -145,6 +148,7 @@ mod tests {
         rows.map(Result::unwrap).collect()
     }
 
+    /// The row number comes first.
     fn row(number: u64, client: ClientId, tx: TxId, kind: Kind) -> Row {
         Row {
             number,
@@ -152,7 +156,8 @@ mod tests {
         }
     }
 
-    fn deposit(number: u64, client: ClientId, tx: TxId, amount: &str) -> Row {
+    /// The row number comes first.
+    fn deposit_row(number: u64, client: ClientId, tx: TxId, amount: &str) -> Row {
         row(
             number,
             client,
@@ -176,13 +181,13 @@ mod tests {
         let before = format!("{HEADER}deposit,7,1,5\n\ndeposit,7,2,6\n");
         let input = [before.as_bytes(), line.as_ref(), b"\ndeposit,8,4,9\n"].concat();
         let expected = [
-            deposit(1, 7, 1, "5"),
-            deposit(2, 7, 2, "6"),
+            deposit_row(1, 7, 1, "5"),
+            deposit_row(2, 7, 2, "6"),
             Row {
                 number: 3,
                 content: Err(reason),
             },
-            deposit(4, 8, 4, "9"),
+            deposit_row(4, 8, 4, "9"),
         ];
         assert_eq!(
             read(input),
@@ -242,14 +247,17 @@ mod tests {
     #[test]
     fn c1_columns_can_be_in_another_order() {
         let rows = read("amount,tx,client,type\n5,1,7,deposit\n,1,7,dispute\n");
-        assert_eq!(rows, [deposit(1, 7, 1, "5"), row(2, 7, 1, Kind::Dispute)]);
+        assert_eq!(
+            rows,
+            [deposit_row(1, 7, 1, "5"), row(2, 7, 1, Kind::Dispute)]
+        );
     }
 
     #[test]
     fn c7_empty_lines_before_the_header_are_skipped() {
         for blank in ["\n", "\n\n\n", "\r\n\r\n"] {
             let rows = read(format!("{blank}{HEADER}deposit,7,1,5\n"));
-            assert_eq!(rows, [deposit(1, 7, 1, "5")]);
+            assert_eq!(rows, [deposit_row(1, 7, 1, "5")]);
         }
     }
 
@@ -262,7 +270,7 @@ mod tests {
     fn c8_a_byte_order_mark_before_the_header_is_fine() {
         for blank in ["", "\n", "\r\n"] {
             let rows = read(format!("\u{feff}{blank}{HEADER}deposit,7,1,5\n"));
-            assert_eq!(rows, [deposit(1, 7, 1, "5")]);
+            assert_eq!(rows, [deposit_row(1, 7, 1, "5")]);
         }
     }
 
@@ -283,7 +291,10 @@ mod tests {
     #[test]
     fn c2_spaces_around_values_dont_matter() {
         let rows = read(" type ,client , tx,  amount\n  deposit , 7,1  ,  5.5 \ndispute, 7, 1, \n");
-        assert_eq!(rows, [deposit(1, 7, 1, "5.5"), row(2, 7, 1, Kind::Dispute)]);
+        assert_eq!(
+            rows,
+            [deposit_row(1, 7, 1, "5.5"), row(2, 7, 1, Kind::Dispute)]
+        );
     }
 
     #[test]
@@ -293,7 +304,7 @@ mod tests {
             let pad = |line: &str| line.replace(',', &format!("{space},{space}"));
             let [header, row] = ["type,client,tx,amount", "deposit,7,1,5"].map(pad);
             let rows = read(format!("{space}{header}{space}\n{space}{row}{space}\n"));
-            assert_eq!(rows, [deposit(1, 7, 1, "5")]);
+            assert_eq!(rows, [deposit_row(1, 7, 1, "5")]);
             assert_bad_row(format!("deposit,7,3,{space}"), BadRow::MissingAmount);
             assert_bad_row(space.to_string(), BadRow::UnknownType);
         }
@@ -323,7 +334,7 @@ mod tests {
             "{HEADER}deposit,7,1,5\nwithdrawal,7,2,1.25\ndispute,7,1,\nresolve,7,1,\nchargeback,7,1,\n"
         ));
         let expected = [
-            deposit(1, 7, 1, "5"),
+            deposit_row(1, 7, 1, "5"),
             row(
                 2,
                 7,
@@ -344,14 +355,17 @@ mod tests {
         ));
         assert_eq!(
             rows,
-            [deposit(1, 65535, 4294967295, "5"), deposit(2, 0, 0, "5")]
+            [
+                deposit_row(1, 65535, 4294967295, "5"),
+                deposit_row(2, 0, 0, "5")
+            ]
         );
     }
 
     #[test]
     fn c5_leading_zeros_are_fine() {
         let rows = read(format!("{HEADER}deposit,007,0000000000012,5\n"));
-        assert_eq!(rows, [deposit(1, 7, 12, "5")]);
+        assert_eq!(rows, [deposit_row(1, 7, 12, "5")]);
     }
 
     #[test]
@@ -359,7 +373,7 @@ mod tests {
         let rows = read(format!(
             "{HEADER}\n\ndeposit,7,1,5\n\r\n\ndeposit,7,2,6\n\n"
         ));
-        assert_eq!(rows, [deposit(1, 7, 1, "5"), deposit(2, 7, 2, "6")]);
+        assert_eq!(rows, [deposit_row(1, 7, 1, "5"), deposit_row(2, 7, 2, "6")]);
     }
 
     #[test]
@@ -371,24 +385,27 @@ mod tests {
         };
         assert_eq!(
             rows,
-            [deposit(1, 7, 1, "5"), bad, row(3, 7, 1, Kind::Dispute)]
+            [deposit_row(1, 7, 1, "5"), bad, row(3, 7, 1, Kind::Dispute)]
         );
     }
 
     #[test]
     fn the_last_line_doesnt_need_a_newline() {
         let good = read(format!("{HEADER}deposit,7,1,5\ndeposit,7,2,6"));
-        assert_eq!(good, [deposit(1, 7, 1, "5"), deposit(2, 7, 2, "6")]);
+        assert_eq!(good, [deposit_row(1, 7, 1, "5"), deposit_row(2, 7, 2, "6")]);
 
         let short = read(format!("{HEADER}deposit,7,1,5\r\ndispute,7,1"));
-        assert_eq!(short, [deposit(1, 7, 1, "5"), row(2, 7, 1, Kind::Dispute)]);
+        assert_eq!(
+            short,
+            [deposit_row(1, 7, 1, "5"), row(2, 7, 1, Kind::Dispute)]
+        );
 
         let bad = read(format!("{HEADER}deposit,7,1,5\noops,7,2,6"));
         let oops = Row {
             number: 2,
             content: Err(BadRow::UnknownType),
         };
-        assert_eq!(bad, [deposit(1, 7, 1, "5"), oops]);
+        assert_eq!(bad, [deposit_row(1, 7, 1, "5"), oops]);
     }
 
     #[test]
@@ -554,7 +571,7 @@ mod tests {
     fn e1_a_read_error_halfway_is_fatal_and_ends_the_rows() {
         let input = format!("{HEADER}deposit,7,1,5\ndeposit,7,");
         let mut rows = Rows::new(input.as_bytes().chain(Failing)).unwrap();
-        assert_eq!(rows.next().unwrap().unwrap(), deposit(1, 7, 1, "5"));
+        assert_eq!(rows.next().unwrap().unwrap(), deposit_row(1, 7, 1, "5"));
         assert!(matches!(rows.next(), Some(Err(FatalError::Read(_)))));
         assert!(rows.next().is_none());
     }

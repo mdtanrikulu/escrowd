@@ -16,7 +16,9 @@ pub enum Outcome {
     Ignored(Reason),
 }
 
-/// Why a row was ignored.
+/// Why a valid row was ignored. That's normal and gets no message.
+///
+/// A row that can't be accepted at all is a [`BadRow`] instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     /// The withdrawal is larger than what's available.
@@ -90,7 +92,8 @@ impl Engine {
         if account.is_locked() {
             return Ok(Outcome::Ignored(Reason::AccountLocked));
         }
-        // A new account is empty, so if this overflows the account was already there.
+        // A bad row mustn't leave a new account behind (A1). It can't, because a new account is
+        // empty, so only an account that was already there can overflow.
         account.deposit(amount)?;
         let state = DepositState::Normal;
         self.deposits.insert(
@@ -106,6 +109,7 @@ impl Engine {
 
     fn withdraw(&mut self, client: ClientId, tx: TxId, amount: Money) -> Result<Outcome, BadRow> {
         self.reject_duplicate(tx)?;
+        // Before the checks on purpose, because a failed withdrawal creates the account too (A1).
         let account = self.accounts.entry(client).or_default();
         if account.is_locked() {
             return Ok(Outcome::Ignored(Reason::AccountLocked));
@@ -121,8 +125,10 @@ impl Engine {
     fn dispute(&mut self, client: ClientId, tx: TxId) -> Result<Outcome, BadRow> {
         let (deposit, account) = match self.find_deposit(client, tx) {
             Ok(found) => found,
+            // The row is valid, so being ignored isn't an error.
             Err(reason) => return Ok(Outcome::Ignored(reason)),
         };
+        // Before the lock on purpose, so a charged back deposit gives ChargedBack (D11).
         match deposit.state {
             DepositState::Normal => {}
             DepositState::Disputed => return Ok(Outcome::Ignored(Reason::AlreadyDisputed)),
@@ -139,6 +145,7 @@ impl Engine {
     fn resolve(&mut self, client: ClientId, tx: TxId) -> Result<Outcome, BadRow> {
         let (deposit, account) = match self.find_disputed_deposit(client, tx) {
             Ok(found) => found,
+            // The row is valid, so being ignored isn't an error.
             Err(reason) => return Ok(Outcome::Ignored(reason)),
         };
         account.release(deposit.amount)?;
@@ -149,6 +156,7 @@ impl Engine {
     fn charge_back(&mut self, client: ClientId, tx: TxId) -> Result<Outcome, BadRow> {
         let (deposit, account) = match self.find_disputed_deposit(client, tx) {
             Ok(found) => found,
+            // The row is valid, so being ignored isn't an error.
             Err(reason) => return Ok(Outcome::Ignored(reason)),
         };
         account.charge_back(deposit.amount)?;
@@ -163,7 +171,8 @@ impl Engine {
         Ok(())
     }
 
-    /// Finds a deposit and its account, if the deposit belongs to this client.
+    /// Finds a deposit and its account, if the deposit belongs to this client. If not, returns why
+    /// the row is ignored.
     fn find_deposit(
         &mut self,
         client: ClientId,
@@ -198,6 +207,11 @@ mod tests {
     use super::*;
 
     const MAX: &str = "922337203685477.5807";
+
+    // The three deposits of client 4 in locked_engine().
+    const CHARGED_BACK_TX: TxId = 1;
+    const NORMAL_TX: TxId = 2;
+    const DISPUTED_TX: TxId = 3;
 
     fn deposit(client: ClientId, tx: TxId, amount: &str) -> Transaction {
         let kind = Kind::Deposit(Money::parse_amount(amount).unwrap());
@@ -458,7 +472,7 @@ mod tests {
     #[test]
     fn l3_a_resolve_doesnt_unlock_the_account() {
         let mut engine = locked_engine();
-        apply_all(&mut engine, &[resolve(4, 3)]);
+        apply_all(&mut engine, &[resolve(4, DISPUTED_TX)]);
         assert_accounts(&engine, &[(4, "7.0000", "0.0000", "7.0000", true)]);
         assert_ignored(&mut engine, deposit(4, 9, "1"), Reason::AccountLocked);
     }
@@ -496,18 +510,25 @@ mod tests {
 
     // Ignore reasons
 
-    /// Client 4 is locked. Deposit 1 was charged back, 2 is normal and 3 is in dispute.
+    /// Client 4 is locked, with one deposit charged back, one normal and one in dispute.
     fn locked_engine() -> Engine {
         let engine = engine_with(&[
-            deposit(4, 1, "1"),
-            deposit(4, 2, "2"),
-            deposit(4, 3, "5"),
-            dispute(4, 1),
-            dispute(4, 3),
-            chargeback(4, 1),
+            deposit(4, CHARGED_BACK_TX, "1"),
+            deposit(4, NORMAL_TX, "2"),
+            deposit(4, DISPUTED_TX, "5"),
+            dispute(4, CHARGED_BACK_TX),
+            dispute(4, DISPUTED_TX),
+            chargeback(4, CHARGED_BACK_TX),
         ]);
         assert_accounts(&engine, &[(4, "2.0000", "5.0000", "7.0000", true)]);
-        assert_deposits(&engine, &[(1, ChargedBack), (2, Normal), (3, Disputed)]);
+        assert_deposits(
+            &engine,
+            &[
+                (CHARGED_BACK_TX, ChargedBack),
+                (NORMAL_TX, Normal),
+                (DISPUTED_TX, Disputed),
+            ],
+        );
         engine
     }
 
@@ -525,7 +546,11 @@ mod tests {
     #[test]
     fn l1_account_locked() {
         let mut engine = locked_engine();
-        for row in [deposit(4, 8, "1"), withdrawal(4, 9, "1"), dispute(4, 2)] {
+        for row in [
+            deposit(4, 8, "1"),
+            withdrawal(4, 9, "1"),
+            dispute(4, NORMAL_TX),
+        ] {
             assert_ignored(&mut engine, row, Reason::AccountLocked);
         }
         // The ignored rows weren't remembered, so another client can use their ids (T4).
@@ -562,9 +587,9 @@ mod tests {
     #[test]
     fn d10_not_disputed() {
         let mut engine = locked_engine();
-        apply_all(&mut engine, &[resolve(4, 3)]);
-        // Charged back, never disputed, and already resolved.
-        for tx in [1, 2, 3] {
+        apply_all(&mut engine, &[resolve(4, DISPUTED_TX)]);
+        // Charged back, never disputed, and just resolved.
+        for tx in [CHARGED_BACK_TX, NORMAL_TX, DISPUTED_TX] {
             assert_ignored(&mut engine, resolve(4, tx), Reason::NotDisputed);
             assert_ignored(&mut engine, chargeback(4, tx), Reason::NotDisputed);
         }
@@ -581,7 +606,7 @@ mod tests {
     #[test]
     fn order_duplicate_id_comes_before_the_lock() {
         let mut engine = locked_engine();
-        for tx in [1, 2, 3] {
+        for tx in [CHARGED_BACK_TX, NORMAL_TX, DISPUTED_TX] {
             assert_bad(&mut engine, deposit(4, tx, "1"), BadRow::DuplicateTx);
             assert_bad(&mut engine, withdrawal(4, tx, "1"), BadRow::DuplicateTx);
         }
@@ -611,14 +636,22 @@ mod tests {
     #[test]
     fn order_deposit_state_comes_before_the_lock() {
         let mut engine = locked_engine();
-        assert_ignored(&mut engine, dispute(4, 1), Reason::ChargedBack);
-        assert_ignored(&mut engine, dispute(4, 3), Reason::AlreadyDisputed);
+        assert_ignored(
+            &mut engine,
+            dispute(4, CHARGED_BACK_TX),
+            Reason::ChargedBack,
+        );
+        assert_ignored(
+            &mut engine,
+            dispute(4, DISPUTED_TX),
+            Reason::AlreadyDisputed,
+        );
     }
 
     #[test]
     fn order_wrong_client_comes_before_deposit_state() {
         let mut engine = locked_engine();
-        for tx in [1, 2, 3] {
+        for tx in [CHARGED_BACK_TX, NORMAL_TX, DISPUTED_TX] {
             for row in [dispute(5, tx), resolve(5, tx), chargeback(5, tx)] {
                 assert_ignored(&mut engine, row, Reason::WrongClient);
             }

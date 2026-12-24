@@ -31,7 +31,9 @@ impl fmt::Display for FatalError {
     }
 }
 
-/// Why a row was skipped.
+/// Why a row is bad. It's skipped whole and gets a message on stderr (E4).
+///
+/// A valid row that just can't apply isn't bad but ignored, see [`Reason`](crate::engine::Reason).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BadRow {
     /// The row isn't valid text.

@@ -1,4 +1,6 @@
 //! A payments engine: reads transactions from a CSV and works out the client accounts.
+//!
+//! Ids like (E5) in comments, and test names like `e5_`, point to RULES.md.
 
 #![forbid(unsafe_code)]
 
@@ -21,10 +23,11 @@ pub fn run(input: impl Read, output: impl Write, mut errors: impl Write) -> Resu
     let mut bad_rows: u64 = 0;
     for row in Rows::new(input)? {
         let Row { number, content } = row?;
-        if let Err(reason) = content.and_then(|transaction| engine.apply(transaction)) {
+        // An ignored row is Ok too. It gets no message, so nobody looks at its reason here (E4).
+        if let Err(bad_row) = content.and_then(|transaction| engine.apply(transaction)) {
             bad_rows += 1;
             // The result matters more than the messages, so a failed write is fine (E6).
-            let _ = writeln!(errors, "row {number}: {reason}");
+            let _ = writeln!(errors, "row {number}: {bad_row}");
         }
     }
 
