@@ -48,8 +48,8 @@ Two words used below:
 
 - **T1** (spec): A deposit adds to available and total.
 - **T2** (spec): A withdrawal takes from available and total. If available is too low it fails and is ignored.
-- **T3** (guard): A deposit or withdrawal that reuses the tx id of a remembered deposit is a bad row. This is checked first, so it's a bad row on a locked account too.
-- **T4** (mine): Only deposits that went through are remembered. Withdrawal ids aren't stored, so reusing one isn't caught. That would cost memory just to check a promise the spec already makes.
+- **T3** (guard): A deposit or withdrawal that reuses a remembered tx id is a bad row. This is checked first, so it's a bad row on a locked account too.
+- **T4** (mine): The ids of all deposits and withdrawals that went through are remembered. Bad and ignored rows aren't, failed withdrawals included, so their id can still be used later.
 
 ## Disputes
 

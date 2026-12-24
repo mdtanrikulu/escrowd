@@ -143,7 +143,7 @@ fn e4_every_bad_row_gets_its_number_and_reason_and_a_count_comes_last() {
                   row 9: more than four decimals\n\
                   row 10: amount is zero\n\
                   row 11: amount is too large\n\
-                  row 12: tx id already used by a deposit\n\
+                  row 12: tx id already used\n\
                   row 13: balance out of range\n\
                   bad rows skipped: 12\n";
     let stdout = format!("{OUTPUT_HEADER}7,4.0000,0.0000,4.0000,false\n");

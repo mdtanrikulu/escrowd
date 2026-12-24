@@ -62,7 +62,7 @@ no code before RULES.md exists. no engine code before the design is agreed.
       money.rs         parsing, printing and checked math
       input.rs         the header and the rows, with csv and serde
       account.rs       one clients balances
-      engine.rs        all accounts and the remembered deposits
+      engine.rs        all accounts, the deposits and the used withdrawal ids
       error.rs         fatal errors and bad row reasons
     tests/
       fixtures.rs      runs the binary over every fixture
@@ -127,7 +127,7 @@ the types and the main functions:
         NotEnoughFunds, AccountLocked, UnknownTx, WrongClient,
         AlreadyDisputed, ChargedBack, NotDisputed,
     }
-    pub struct Engine { accounts: BTreeMap<ClientId, Account>, deposits: HashMap<TxId, Deposit> }
+    pub struct Engine { accounts: BTreeMap<ClientId, Account>, deposits: HashMap<TxId, Deposit>, withdrawals: HashSet<TxId> }
     struct Deposit { client: ClientId, amount: Money, state: DepositState }
     enum DepositState { Normal, Disputed, ChargedBack }
     impl Engine {
@@ -152,10 +152,10 @@ how it fits together:
 - check order for a deposit or withdrawal: duplicate id, locked, then funds
 - check order for a dispute: unknown tx, wrong client, already disputed or charged back, then locked
 - check order for a resolve or chargeback: unknown tx, wrong client, then not disputed. a lock doesnt stop them
-- every Reason has a unit test. ChargedBack is D11, AlreadyDisputed is only D7. disputing a withdrawal gives UnknownTx, because withdrawal ids arent stored
+- every Reason has a unit test. ChargedBack is D11, AlreadyDisputed is only D7. disputing a withdrawal gives UnknownTx, because we only look for deposits
 - nothing goes to stdout until the whole file is read (E2). the summary comes after the output
 - E5 is handled in run(), right after write_accounts, which ends with a flush. closed stdout returns Ok with no summary, any other write error is fatal
-- every deposit stays in memory. the readme says what that costs
+- every deposit stays in memory, and the id of every withdrawal that went through. the readme says what that costs
 
 ## after every change
 

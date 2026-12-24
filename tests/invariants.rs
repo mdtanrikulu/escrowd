@@ -53,7 +53,7 @@ mod model {
     pub struct Model {
         pub clients: BTreeSet<u16>,
         deposits: Vec<Deposit>,
-        withdrawals: Vec<(u16, i64)>,
+        withdrawals: Vec<Withdrawal>,
     }
 
     #[derive(Clone)]
@@ -62,6 +62,13 @@ mod model {
         tx: u32,
         amount: i64,
         status: Status,
+    }
+
+    #[derive(Clone)]
+    struct Withdrawal {
+        client: u16,
+        tx: u32,
+        amount: i64,
     }
 
     #[derive(Clone, Copy, PartialEq)]
@@ -74,7 +81,8 @@ mod model {
     impl Model {
         pub fn apply(&mut self, row: Row) {
             let Row { client, tx, action } = row;
-            let duplicate = self.deposits.iter().any(|d| d.tx == tx);
+            let duplicate = self.deposits.iter().any(|d| d.tx == tx)
+                || self.withdrawals.iter().any(|w| w.tx == tx);
             let locked = self.has_chargeback(client);
             match action {
                 Action::Deposit(amount) if !duplicate => {
@@ -95,7 +103,7 @@ mod model {
                 Action::Withdrawal(amount) if !duplicate => {
                     self.clients.insert(client);
                     if !locked && self.available(client) >= i128::from(amount) {
-                        self.withdrawals.push((client, amount));
+                        self.withdrawals.push(Withdrawal { client, tx, amount });
                     }
                 }
                 Action::Deposit(_) | Action::Withdrawal(_) => {}
@@ -152,11 +160,8 @@ mod model {
         }
 
         fn withdrawn(&self, client: u16) -> i128 {
-            let own = self
-                .withdrawals
-                .iter()
-                .filter(|(owner, _)| *owner == client);
-            own.map(|(_, amount)| i128::from(*amount)).sum()
+            let own = self.withdrawals.iter().filter(|w| w.client == client);
+            own.map(|w| i128::from(w.amount)).sum()
         }
 
         /// True if all three balances fit an i64.

@@ -54,7 +54,7 @@ pub enum BadRow {
     ZeroAmount,
     /// The amount doesn't fit in an i64 of ten-thousandths.
     AmountTooLarge,
-    /// The tx id belongs to a deposit that already went through.
+    /// The tx id belongs to a deposit or withdrawal that already went through.
     DuplicateTx,
     /// The row would push a balance past what an i64 can hold.
     Overflow,
@@ -73,7 +73,7 @@ impl fmt::Display for BadRow {
             BadRow::TooManyDecimals => "more than four decimals",
             BadRow::ZeroAmount => "amount is zero",
             BadRow::AmountTooLarge => "amount is too large",
-            BadRow::DuplicateTx => "tx id already used by a deposit",
+            BadRow::DuplicateTx => "tx id already used",
             BadRow::Overflow => "balance out of range",
         })
     }

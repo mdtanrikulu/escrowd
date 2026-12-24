@@ -1,6 +1,6 @@
 //! All accounts, and the rules for changing them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::account::Account;
 use crate::error::BadRow;
@@ -23,7 +23,7 @@ pub enum Reason {
     NotEnoughFunds,
     /// The account is locked.
     AccountLocked,
-    /// No remembered deposit has this id. Withdrawals aren't remembered, so they end up here too.
+    /// No remembered deposit has this id. It may be a withdrawal's, which can't be disputed.
     UnknownTx,
     /// The deposit belongs to another client.
     WrongClient,
@@ -35,11 +35,13 @@ pub enum Reason {
     NotDisputed,
 }
 
-/// Every account, and every deposit that went through.
+/// Every account, and every deposit and withdrawal that went through.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Engine {
     accounts: BTreeMap<ClientId, Account>,
     deposits: HashMap<TxId, Deposit>,
+    // Only the ids, to notice a reused one. A withdrawal can't be disputed.
+    withdrawals: HashSet<TxId>,
 }
 
 /// A deposit that went through, kept because it can be disputed at any time.
@@ -112,6 +114,7 @@ impl Engine {
             return Ok(Outcome::Ignored(Reason::NotEnoughFunds));
         }
         account.withdraw(amount)?;
+        self.withdrawals.insert(tx);
         Ok(Outcome::Applied)
     }
 
@@ -154,7 +157,7 @@ impl Engine {
     }
 
     fn reject_duplicate(&self, tx: TxId) -> Result<(), BadRow> {
-        if self.deposits.contains_key(&tx) {
+        if self.deposits.contains_key(&tx) || self.withdrawals.contains(&tx) {
             return Err(BadRow::DuplicateTx);
         }
         Ok(())
@@ -333,35 +336,31 @@ mod tests {
     }
 
     #[test]
-    fn t3_reusing_the_id_of_a_remembered_deposit_is_a_bad_row() {
-        let mut engine = engine_with(&[deposit(4, 1, "3"), deposit(5, 2, "3")]);
-        for row in [
-            deposit(4, 1, "1"),
-            withdrawal(4, 1, "1"),
-            deposit(5, 1, "1"),
-            withdrawal(5, 1, "1"),
-        ] {
-            assert_bad(&mut engine, row, BadRow::DuplicateTx);
+    fn t3_reusing_a_remembered_id_is_a_bad_row() {
+        // 1 is a deposit and 2 is a withdrawal.
+        let mut engine = engine_with(&[
+            deposit(4, 1, "3"),
+            withdrawal(4, 2, "1"),
+            deposit(5, 3, "3"),
+        ]);
+        for tx in [1, 2] {
+            for client in [4, 5] {
+                assert_bad(&mut engine, deposit(client, tx, "1"), BadRow::DuplicateTx);
+                assert_bad(
+                    &mut engine,
+                    withdrawal(client, tx, "1"),
+                    BadRow::DuplicateTx,
+                );
+            }
         }
     }
 
     #[test]
-    fn t4_withdrawal_ids_arent_remembered() {
-        let mut engine = engine_with(&[deposit(4, 1, "3"), withdrawal(4, 2, "1")]);
-        assert_ignored(&mut engine, withdrawal(4, 3, "50"), Reason::NotEnoughFunds);
-        assert_deposits(&engine, &[(1, Normal)]);
-
-        // Both ids can still be used, by a withdrawal or a deposit.
-        apply_all(
-            &mut engine,
-            &[
-                withdrawal(4, 2, "1"),
-                deposit(4, 2, "10"),
-                deposit(4, 3, "20"),
-            ],
-        );
-        assert_accounts(&engine, &[(4, "31.0000", "0.0000", "31.0000", false)]);
-        assert_deposits(&engine, &[(1, Normal), (2, Normal), (3, Normal)]);
+    fn t4_a_failed_withdrawal_isnt_remembered() {
+        let mut engine = engine_with(&[deposit(4, 1, "3")]);
+        assert_ignored(&mut engine, withdrawal(4, 2, "50"), Reason::NotEnoughFunds);
+        apply_all(&mut engine, &[deposit(4, 3, "50"), withdrawal(4, 2, "50")]);
+        assert_accounts(&engine, &[(4, "3.0000", "0.0000", "3.0000", false)]);
     }
 
     #[test]
@@ -529,8 +528,8 @@ mod tests {
         for row in [deposit(4, 8, "1"), withdrawal(4, 9, "1"), dispute(4, 2)] {
             assert_ignored(&mut engine, row, Reason::AccountLocked);
         }
-        // The ignored deposit wasn't remembered, so another client can use its id.
-        apply_all(&mut engine, &[deposit(5, 8, "1")]);
+        // The ignored rows weren't remembered, so another client can use their ids (T4).
+        apply_all(&mut engine, &[deposit(5, 8, "1"), withdrawal(5, 9, "1")]);
     }
 
     #[test]
