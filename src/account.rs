@@ -35,11 +35,7 @@ impl Account {
     pub fn is_locked(&self) -> bool {
         self.locked
     }
-}
 
-// The engine will be the first to use these.
-#[cfg_attr(not(test), expect(dead_code))]
-impl Account {
     /// Adds new money.
     pub(crate) fn deposit(&mut self, amount: Money) -> Result<(), BadRow> {
         self.set_balances(self.available.checked_add(amount)?, self.held)

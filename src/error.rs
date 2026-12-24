@@ -11,6 +11,8 @@ pub enum BadRow {
     ZeroAmount,
     /// The amount doesn't fit in an i64 of ten-thousandths.
     AmountTooLarge,
+    /// The tx id belongs to a deposit that already went through.
+    DuplicateTx,
     /// The row would push a balance past what an i64 can hold.
     Overflow,
 }
