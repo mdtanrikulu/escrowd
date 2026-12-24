@@ -178,12 +178,13 @@ impl Engine {
         client: ClientId,
         tx: TxId,
     ) -> Result<(&mut Deposit, &mut Account), Reason> {
+        // Before the checks on purpose, because an ignored row creates the account too (A1). A
+        // dispute can still be a bad row, but only after its deposit created the account.
+        let account = self.accounts.entry(client).or_default();
         let deposit = self.deposits.get_mut(&tx).ok_or(Reason::UnknownTx)?;
         if deposit.client != client {
             return Err(Reason::WrongClient);
         }
-        // The deposit created this account, so this never adds a new one.
-        let account = self.accounts.entry(client).or_default();
         Ok((deposit, account))
     }
 
@@ -261,12 +262,13 @@ mod tests {
         engine
     }
 
-    /// The row is ignored for this reason, and the whole engine is the same as before:
-    /// every balance, every lock, every deposit state, and nothing new is remembered.
+    /// The row is ignored for this reason, and its client has an account (A1). Everything else is
+    /// the same as before: every balance, lock and deposit state, and nothing new is remembered.
     fn assert_ignored(engine: &mut Engine, row: Transaction, reason: Reason) {
-        let before = engine.clone();
+        let mut expected = engine.clone();
+        expected.accounts.entry(row.client).or_default();
         assert_eq!(engine.apply(row), Ok(Outcome::Ignored(reason)), "{row:?}");
-        assert_eq!(*engine, before, "{row:?}");
+        assert_eq!(*engine, expected, "{row:?}");
     }
 
     /// The row is bad for this reason, and the whole engine is the same as before.
@@ -309,30 +311,31 @@ mod tests {
     // Rules
 
     #[test]
-    fn a1_deposits_and_withdrawals_create_the_account_even_if_the_withdrawal_fails() {
+    fn a1_every_valid_row_creates_the_account() {
         let mut engine = engine_with(&[deposit(4, 1, "3")]);
-        let failed = engine.apply(withdrawal(9, 2, "1"));
-        assert_eq!(failed, Ok(Outcome::Ignored(Reason::NotEnoughFunds)));
+        assert_ignored(&mut engine, withdrawal(5, 2, "1"), Reason::NotEnoughFunds);
+        // An unknown id, and a deposit of another client.
+        assert_ignored(&mut engine, dispute(6, 9), Reason::UnknownTx);
+        assert_ignored(&mut engine, resolve(7, 9), Reason::UnknownTx);
+        assert_ignored(&mut engine, chargeback(8, 1), Reason::WrongClient);
+        let empty = |client| (client, "0.0000", "0.0000", "0.0000", false);
         assert_accounts(
             &engine,
             &[
                 (4, "3.0000", "0.0000", "3.0000", false),
-                (9, "0.0000", "0.0000", "0.0000", false),
+                empty(5),
+                empty(6),
+                empty(7),
+                empty(8),
             ],
         );
-        assert_deposits(&engine, &[(1, Normal)]);
     }
 
     #[test]
-    fn a1_nothing_else_creates_an_account() {
+    fn a1_a_bad_row_creates_nothing() {
         let mut engine = engine_with(&[deposit(4, 1, "3")]);
-        for row in [dispute(9, 1), resolve(9, 1), chargeback(9, 1)] {
-            assert_ignored(&mut engine, row, Reason::WrongClient);
-        }
-        for row in [dispute(9, 2), resolve(9, 2), chargeback(9, 2)] {
-            assert_ignored(&mut engine, row, Reason::UnknownTx);
-        }
         assert_bad(&mut engine, deposit(9, 1, "5"), BadRow::DuplicateTx);
+        assert_bad(&mut engine, withdrawal(9, 1, "5"), BadRow::DuplicateTx);
         assert_accounts(&engine, &[(4, "3.0000", "0.0000", "3.0000", false)]);
     }
 

@@ -6,7 +6,7 @@ These always hold, whatever is in the file. Each one gets a property test with i
 - **I2**: Held is exactly the sum of the client's deposits that are in dispute right now, so it's never below zero. (D1, D8, D9)
 - **I3**: Total is exactly the client's accepted deposits, minus their successful withdrawals, minus their charged back deposits. (T1, T2, D9)
 - **I4**: A bad row changes nothing. The output is the same as if the row weren't in the file. (all C and M bad rows, T3)
-- **I5**: An ignored row changes no balance, no lock and no deposit state, and nothing new is remembered. A deposit ignored on a locked account isn't remembered either. At most, a failed withdrawal creates an account with zeros. (A1, T2, T4, L1, D3 to D7, D10, D11)
+- **I5**: An ignored row changes no balance, no lock and no deposit state, and nothing new is remembered. A deposit ignored on a locked account isn't remembered either. At most, it creates an account with zeros for the client it names. (A1, T2, T4, L1, D3 to D7, D10, D11)
 - **I6**: A row only ever changes the account of the client it names. (D6)
 - **I7**: A withdrawal never takes available below zero. Only a dispute can. (T2, D2)
 - **I8**: An account is locked exactly when at least one of its deposits was charged back. (D9, L3)

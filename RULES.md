@@ -41,7 +41,7 @@ Two words used below:
 
 ## Accounts
 
-- **A1** (mine): A valid deposit or withdrawal creates the account, even if the withdrawal fails. Nothing else creates one.
+- **A1** (spec): Every valid row creates the account of the client it names. That includes rows that are then ignored, like a failed withdrawal or a dispute on an unknown tx. A bad row creates nothing.
 - **A2** (spec): Total is always available plus held.
 
 ## Deposits and withdrawals

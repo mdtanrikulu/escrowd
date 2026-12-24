@@ -1,4 +1,4 @@
 type,client,tx,amount
 deposit,7,1,5
-dispute,8,1,
-deposit,9,2,0
+deposit,8,2,0
+deposit,9,1,5

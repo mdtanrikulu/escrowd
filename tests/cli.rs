@@ -168,7 +168,11 @@ fn e4_row_numbers_stay_right_after_an_unreadable_row() {
 fn e4_a_clean_run_prints_nothing_on_stderr_even_with_ignored_rows() {
     let rows = "deposit,7,1,5\nwithdrawal,7,2,50\ndispute,7,9,\ndispute,8,1,\nresolve,7,1,\n";
     let input = file("e4_clean.csv", format!("{INPUT_HEADER}{rows}"));
-    let stdout = format!("{OUTPUT_HEADER}7,5.0000,0.0000,5.0000,false\n");
+    let stdout = format!(
+        "{OUTPUT_HEADER}\
+         7,5.0000,0.0000,5.0000,false\n\
+         8,0.0000,0.0000,0.0000,false\n"
+    );
     assert_run(escrowd().arg(input), 0, &stdout, "");
 }
 

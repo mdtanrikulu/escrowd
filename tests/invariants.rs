@@ -84,9 +84,13 @@ mod model {
             let duplicate = self.deposits.iter().any(|d| d.tx == tx)
                 || self.withdrawals.iter().any(|w| w.tx == tx);
             let locked = self.has_chargeback(client);
+            if duplicate && matches!(action, Action::Deposit(_) | Action::Withdrawal(_)) {
+                return;
+            }
+            // Only an overflow can still make the row bad, and then the client is already here.
+            self.clients.insert(client);
             match action {
-                Action::Deposit(amount) if !duplicate => {
-                    self.clients.insert(client);
+                Action::Deposit(amount) => {
                     if !locked {
                         let status = Status::Normal;
                         self.deposits.push(Deposit {
@@ -100,13 +104,11 @@ mod model {
                         }
                     }
                 }
-                Action::Withdrawal(amount) if !duplicate => {
-                    self.clients.insert(client);
+                Action::Withdrawal(amount) => {
                     if !locked && self.available(client) >= i128::from(amount) {
                         self.withdrawals.push(Withdrawal { client, tx, amount });
                     }
                 }
-                Action::Deposit(_) | Action::Withdrawal(_) => {}
                 Action::Dispute if !locked => {
                     self.change(client, tx, Status::Normal, Status::Disputed);
                     if !self.fits(client) {
@@ -461,13 +463,14 @@ proptest! {
     #[test]
     fn i5_an_ignored_row_changes_nothing_but_can_add_an_empty_account(rows in files()) {
         for step in steps(&rows) {
-            let Ok(Outcome::Ignored(reason)) = step.result else { continue };
+            let Ok(Outcome::Ignored(_)) = step.result else { continue };
             let mut expected = step.before;
             let is_new = !accounts(&expected).contains_key(&step.row.client);
-            if is_new && reason == Reason::NotEnoughFunds {
-                // Another failed withdrawal with a different id must leave the same state behind.
+            if is_new {
+                // Any other ignored row must leave the same state behind, like a failed withdrawal.
                 let other = Row { tx: UNUSED_TX, action: Action::Withdrawal(1), ..step.row };
-                prop_assert_eq!(apply(&mut expected, other), step.result);
+                let failed = Ok(Outcome::Ignored(Reason::NotEnoughFunds));
+                prop_assert_eq!(apply(&mut expected, other), failed);
                 prop_assert_eq!(&accounts(&expected)[&step.row.client], &Account::default());
             }
             prop_assert_eq!(expected, step.after, "after {:?}", step.row);
