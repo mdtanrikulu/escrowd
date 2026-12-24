@@ -1,0 +1,6 @@
+type,client,tx,amount
+deposit,7,1,5
+deposit,65536,2,3
+deposit,+8,3,3
+deposit,7,4294967296,3
+deposit,7,+4,3

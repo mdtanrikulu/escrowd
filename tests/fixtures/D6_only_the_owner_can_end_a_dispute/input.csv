@@ -1,0 +1,5 @@
+type,client,tx,amount
+deposit,7,1,5
+dispute,7,1,
+resolve,8,1,
+chargeback,8,1,

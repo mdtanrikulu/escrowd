@@ -1,0 +1,15 @@
+type, client, tx, amount
+deposit, 20, 1, 80.5
+deposit, 10, 2, 250
+withdrawal, 10, 3, 100.25
+deposit, 30, 4, 40
+withdrawal, 20, 5, 500
+withdrawal, 30, 6, 35
+dispute, 20, 1,
+refund, 10, 7, 5
+dispute, 30, 4
+chargeback, 30, 4
+deposit, 30, 8, 10
+deposit, 10, 9, 12.3456
+deposit, 40, 10, 1.23456
+deposit, 40, 11, 7
