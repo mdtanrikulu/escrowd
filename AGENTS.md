@@ -1,7 +1,7 @@
 # agents
 
 read this and SPEC.md before you do anything. the assignment is in SPEC.md.
-RULES.md exists, read it too. INVARIANTS.md comes after the design. we write it together, and once it exists you read that too.
+RULES.md and INVARIANTS.md exist, read them too.
 
 ## what this is
 
