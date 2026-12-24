@@ -1,12 +1,34 @@
 //! What can go wrong.
 
+use std::path::PathBuf;
+use std::{fmt, io};
+
 /// Stops the run.
 #[derive(Debug)]
 pub enum FatalError {
+    /// There wasn't exactly one argument.
+    Usage,
+    /// The input file couldn't be opened.
+    Open(PathBuf, io::Error),
     /// The header isn't exactly the four column names.
     Header,
     /// The input couldn't be read.
     Read(csv::Error),
+    /// The output couldn't be written.
+    Write(csv::Error),
+}
+
+impl fmt::Display for FatalError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FatalError::Usage => write!(f, "expected exactly one argument, the input file"),
+            // Printed with quotes and escapes, so a strange file name still fits on one line.
+            FatalError::Open(path, error) => write!(f, "can't open {path:?}: {error}"),
+            FatalError::Header => write!(f, "the header must be type, client, tx and amount"),
+            FatalError::Read(error) => write!(f, "can't read the input: {error}"),
+            FatalError::Write(error) => write!(f, "can't write the output: {error}"),
+        }
+    }
 }
 
 /// Why a row was skipped.
@@ -36,4 +58,23 @@ pub enum BadRow {
     DuplicateTx,
     /// The row would push a balance past what an i64 can hold.
     Overflow,
+}
+
+impl fmt::Display for BadRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            BadRow::Unreadable => "not valid text",
+            BadRow::ExtraFields => "too many fields",
+            BadRow::UnknownType => "unknown type",
+            BadRow::BadClient => "bad client id",
+            BadRow::BadTx => "bad tx id",
+            BadRow::MissingAmount => "missing amount",
+            BadRow::BadAmount => "bad amount",
+            BadRow::TooManyDecimals => "more than four decimals",
+            BadRow::ZeroAmount => "amount is zero",
+            BadRow::AmountTooLarge => "amount is too large",
+            BadRow::DuplicateTx => "tx id already used by a deposit",
+            BadRow::Overflow => "balance out of range",
+        })
+    }
 }
