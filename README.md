@@ -201,7 +201,7 @@ I measured these on an earlier version, before the trimming change and before wi
 
 ## How I used AI
 
-An AI coding agent wrote most of the code and the tests. The decisions are mine.
+I used Claude Code, an AI coding agent. It wrote most of the code and the tests. The decisions are mine.
 
 - **Rules first.** The agent listed everything the assignment leaves open, and I decided each point. That became RULES.md, before there was any code.
 - **Then the design.** It proposed one, I changed it, and only then did it start building.
